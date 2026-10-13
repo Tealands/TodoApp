@@ -30,8 +30,8 @@ PORT = 5000
 URL = f"http://{HOST}:{PORT}"
 MOVIE = os.path.join(RES_DIR, "KeepOut", "mini_animaiton.mov")
 
-WAIT_TIMEOUT = 60.0   # アニメ再生後にサーバー起動を待つ最大秒数
-WIN_MAX_W = 480       # 小ウインドウの最大幅(px)
+WAIT_TIMEOUT = 60.0    # アニメ再生後にサーバー起動を待つ最大秒数
+WIN_MAX_W = 480        # 小ウインドウの最大幅(px)
 WIN_TITLE = "TodoApp"
 
 
@@ -50,7 +50,12 @@ def start_backend():
         # --backend 付きで再起動し、entry.py 側でサーバーモードに分岐させる。
         args = [sys.executable, "--backend"]
     else:
-        args = [sys.executable, os.path.join(HERE, "app.py")]
+        # Prefer Go launcher if available, fall back to Python
+        launcher_go = os.path.join(HERE, "launcher.exe")
+        if os.path.exists(launcher_go):
+            args = [launcher_go]
+        else:
+            args = [sys.executable, os.path.join(HERE, "app.py")]
     subprocess.Popen(
         args,
         cwd=HERE,
@@ -147,7 +152,7 @@ def _arrange_window(title, w, h):
         GWL_STYLE = -16
         WS_CAPTION = 0x00C00000
         WS_THICKFRAME = 0x00040000
-        WS_POPUP = -0x80000000          # 0x80000000 を符号付きLONGで表現
+        WS_POPUP = -0x80000000           # 0x80000000 を符号付きLONGで表現
         SWP_FRAMECHANGED = 0x0020
         SWP_SHOWWINDOW = 0x0040
         HWND_TOPMOST = wintypes.HWND(-1)
@@ -308,9 +313,9 @@ def play_until_ready(start_backend_during_play=True):
         while True:
             ret, frame = cap.read()
             if not ret:
-                break  # 末尾まで再生したら終了
+                break   # 末尾まで再生したら終了
             cv2.imshow(WIN_TITLE, frame)
-            if cv2.waitKey(delay) == 27:  # Esc で途中スキップ
+            if cv2.waitKey(delay) == 27:   # Esc で途中スキップ
                 break
 
         # 2) 再生し終えてもまだ起動していなければ、ウインドウを保ったまま起動を待つ

@@ -2,7 +2,7 @@
 ;  TodoApp インストーラー定義 (Inno Setup)
 ; ------------------------------------------------------------
 ;  これ1つを配布すれば、配布先 PC に:
-;    - TodoApp 本体（Python 同梱済み / dist\TodoApp）
+;    - TodoApp 本体（PyInstaller ビルド済み / dist\TodoApp）
 ;    - 必要なら Microsoft Access Database Engine（Access ドライバ）
 ;  をまとめて導入できる。
 ;
@@ -23,7 +23,7 @@
 #define MyAppPublisher "TodoApp"
 
 [Setup]
-AppId={{B7E4B0F2-1C2D-4E8A-9F3B-TODOAPP000001}
+AppId={{B7E4B0F2-1C2D-4E8A-9F3B-7D0A99000001}
 AppName={#MyAppName}
 AppVersion=1.0.0
 AppPublisher={#MyAppPublisher}

@@ -1,26 +1,27 @@
-# TodoApp
+! TodoApp
 
 前に作ったSortTodoをレポジトリにします
 
 詳しい利用手順はForUser.mdを確認してください。
 
-## 省略語
+!! 省略語
 
 - Microsoft Access Database->MAD
 - Database->DB
 - OneDrive->OD
 - ShellScriptファイル->SHファイル
 
-## ローカルで動かす方法
+!! ローカルで動かす方法
 
-### 必要な開発環境
+!!! 必要な開発環境
 
 - windows環境
 - Python 3.8以上
 - Flask
+- PyInstaller（配布用実行ファイルのビルド時）
 - その他、`requirements.txt`に記載されているライブラリ
 
-### 手順
+!!! 手順
 
 1. このレポジトリをクローンする
 
@@ -38,17 +39,17 @@ python app.py
 
 4. ブラウザで `http://localhost:5000` にアクセスする
 
-## 環境構築不要の配布（インストーラー）
+!! 環境構築不要の配布（インストーラー）
 
 Python を入れていない人にも配れるよう、**インストーラー1つで必要環境ごと導入**できる。
 仕組みは2段構え:
 
-1. **PyInstaller** で Python・Flask・pyodbc・pywin32・OpenCV を `TodoApp.exe` に同梱
+1. **PyInstaller** で Python・Flask・pyodbc・pywin32・OpenCV を `dist\TodoApp\` に配置
    （配布先に Python のインストールは不要）
 2. **Inno Setup** のインストーラーが、Access ドライバ未導入の PC には
    Microsoft Access Database Engine をまとめて自動インストール
 
-### ビルド手順（開発者向け）
+!!! ビルド手順（開発者向け）
 
 前提ツール:
 
@@ -66,7 +67,7 @@ Python を入れていない人にも配れるよう、**インストーラー1�
 - `dist\TodoApp\TodoApp.exe` … Python 同梱の実行ファイル
 - `Output\TodoApp_Setup.exe` … 配布用インストーラー（Inno Setup がある場合）
 
-### 配布される側がやること
+!!! 配布される側がやること
 
 `TodoApp_Setup.exe` をダブルクリック → 完了 → デスクトップアイコンから起動するだけ。
 
@@ -74,7 +75,7 @@ Python を入れていない人にも配れるよう、**インストーラー1�
 > 32bit 版 Office が入った PC では 64bit ドライバと競合し得るため、
 > インストーラーが検出して警告する（その場合は手動対応が必要）。
 
-### 構成ファイル
+!!! 構成ファイル
 
 | ファイル            | 役割                                                                 |
 | ------------------- | -------------------------------------------------------------------- |
@@ -85,7 +86,7 @@ Python を入れていない人にも配れるよう、**インストーラー1�
 | `installer.iss`   | Inno Setup インストーラー定義                                        |
 | `build.ps1`       | 上記をまとめて実行するビルドスクリプト                               |
 
-## 今後の追加要素
+!! 今後の追加要素
 
 - ~~dockerを用いて環境構築を行わなくてよくする~~
   → Access DB / Windows 固有機能を残す方針のため、Docker(Linux) ではなく

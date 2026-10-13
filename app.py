@@ -22,8 +22,8 @@ DATA_DIR = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.pat
 # ── 自動終了(ハートビート監視) ────────────────────────────
 # フロントエンドが定期的に /api/ping を送る。画面(タブ/ウインドウ)が
 # 閉じられて ping が一定時間途絶えたら、バックエンドを自分で終了する。
-SHUTDOWN_AFTER = 8.0     # 最後のpingからこの秒数pingが無ければ終了
-STARTUP_GRACE = 90.0     # 起動後、最初のpingをこの秒数まで待つ(ブラウザ起動猶予)
+SHUTDOWN_AFTER = 8.0      # 最後のpingからこの秒数pingが無ければ終了
+STARTUP_GRACE = 90.0      # 起動後、最初のpingをこの秒数まで待つ(ブラウザ起動猶予)
 _heartbeat = {'last': None, 'started': time.monotonic()}
 
 
@@ -121,9 +121,15 @@ def create_desktop_shortcut():
         import win32com.client
         shell = win32com.client.Dispatch('WScript.Shell')
         shortcut = shell.CreateShortCut(shortcut_path)
-        icon_path = os.path.join(RES_DIR, 'KeepOut', 'desktop.ico')
-        if os.path.exists(icon_path):
-            shortcut.IconLocation = icon_path
+        # アイコンは _MEIPASS(一時展開先) ではなく、移動しても残る場所を優先する。
+        icon_candidates = [
+            os.path.join(DATA_DIR, 'KeepOut', 'desktop.ico'),
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), 'KeepOut', 'desktop.ico'),
+            os.path.join(RES_DIR, 'KeepOut', 'desktop.ico'),
+        ]
+        icon_path = next((p for p in icon_candidates if os.path.exists(p)), None)
+        if icon_path:
+            shortcut.IconLocation = f'{icon_path},0'
         shortcut.Targetpath = target
         shortcut.WorkingDirectory = os.path.dirname(target)
         shortcut.Description = 'TodoApp を起動します'
