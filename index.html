@@ -286,6 +286,13 @@
 
         <span id="status-bar" class="wait">接続中...</span>
 
+        <div class="input-row" style="margin-top:12px;">
+            <label for="task-search">レコード検索</label>
+            <input id="task-search" type="text" placeholder="タスク名または授業で検索" aria-label="タスク名または授業で検索" />
+            <button id="clear-search-btn" class="muted" type="button">クリア</button>
+        </div>
+        <div id="search-results" class="small" aria-live="polite"></div>
+
         <h2>🔥 ASAPゾーン</h2>
         <div class="input-row">
             <input id="asap-input" type="text" placeholder="ASAPでやることを入力" class="asap-input" />
@@ -353,6 +360,9 @@
         const exportBtn    = document.getElementById('export-btn');
         const createShortcutBtn = document.getElementById('create-shortcut-btn');
         const statusBar    = document.getElementById('status-bar');
+        const searchInput  = document.getElementById('task-search');
+        const clearSearchBtn = document.getElementById('clear-search-btn');
+        const searchResults = document.getElementById('search-results');
 
         // ── 初回登録画面の要素 ──────────────────────────────
         const setupScreen   = document.getElementById('setup-screen');
@@ -569,17 +579,46 @@
                 if (!b.date) return -1;
                 return a.date.localeCompare(b.date);
             });
-            todos.forEach(t => listMainEl.appendChild(createTaskElement(t, 'main')));
+            const query = searchInput.value.trim().toLocaleLowerCase();
+            const matchesSearch = t => !query ||
+                (t.text || '').toLocaleLowerCase().includes(query) ||
+                (t.lesson || '').toLocaleLowerCase().includes(query);
+            const visibleTodos = todos.filter(matchesSearch);
+            visibleTodos.forEach(t => listMainEl.appendChild(createTaskElement(t, 'main')));
+            if (query && visibleTodos.length === 0) {
+                const empty = document.createElement('li');
+                empty.className = 'small';
+                empty.textContent = '検索条件に一致するタスクはありません。';
+                listMainEl.appendChild(empty);
+            }
 
             listAsapEl.innerHTML = '';
             asapTodos.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-            asapTodos.forEach(t => listAsapEl.appendChild(createTaskElement(t, 'asap')));
+            const visibleAsapTodos = asapTodos.filter(matchesSearch);
+            visibleAsapTodos.forEach(t => listAsapEl.appendChild(createTaskElement(t, 'asap')));
+            if (query && visibleAsapTodos.length === 0) {
+                const empty = document.createElement('li');
+                empty.className = 'small';
+                empty.textContent = '検索条件に一致するタスクはありません。';
+                listAsapEl.appendChild(empty);
+            }
+
+            searchResults.textContent = query
+                ? `検索結果: ${visibleTodos.length + visibleAsapTodos.length}件`
+                : '';
 
             const asapTotal = totalEst(asapTodos);
             const mainTotal = totalEst(todos);
             totalAsapEl.textContent = `ASAP 合計必要時間: ${formatEst(asapTotal)}`;
             totalMainEl.textContent = `通常 合計必要時間: ${formatEst(mainTotal)}`;
         }
+
+        searchInput.addEventListener('input', render);
+        clearSearchBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            render();
+            searchInput.focus();
+        });
 
         // ── タスク追加 ──────────────────────────────────────
         async function addTodo(text, date, listType, lesson, estMinutes) {
