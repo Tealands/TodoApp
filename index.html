@@ -43,6 +43,10 @@
             flex-wrap: wrap
         }
 
+        .progress-display { display: flex; align-items: center; gap: 8px; min-width: 150px; }
+        .progress-track { width: 90px; height: 8px; overflow: hidden; border-radius: 99px; background: #e5e7eb; }
+        .progress-fill { height: 100%; border-radius: inherit; background: #2563eb; }
+
         input[type=text],
         input[type=datetime-local] {
             flex: 1;
@@ -463,6 +467,25 @@
                 li.appendChild(lessonLabel);
             }
 
+            const progress = Math.max(0, Math.min(100, Number(t.progress) || 0));
+            const progressDisplay = document.createElement('div');
+            progressDisplay.className = 'progress-display';
+            const progressTrack = document.createElement('div');
+            progressTrack.className = 'progress-track';
+            progressTrack.setAttribute('role', 'progressbar');
+            progressTrack.setAttribute('aria-valuemin', '0');
+            progressTrack.setAttribute('aria-valuemax', '100');
+            progressTrack.setAttribute('aria-valuenow', String(progress));
+            const progressFill = document.createElement('div');
+            progressFill.className = 'progress-fill';
+            progressFill.style.width = `${progress}%`;
+            progressTrack.appendChild(progressFill);
+            const progressLabel = document.createElement('span');
+            progressLabel.className = 'small';
+            progressLabel.textContent = `${progress}%`;
+            progressDisplay.append(progressTrack, progressLabel);
+            li.appendChild(progressDisplay);
+
             if (t.estMinutes != null && t.estMinutes !== '') {
                 const estLabel = document.createElement('span');
                 estLabel.className = 'date-label';
@@ -527,6 +550,16 @@
             estIn.value = (t.estMinutes != null ? t.estMinutes : '');
             estIn.style.maxWidth = '140px';
 
+            const progressIn = document.createElement('input');
+            progressIn.type = 'number';
+            progressIn.min = '0';
+            progressIn.max = '100';
+            progressIn.step = '1';
+            progressIn.placeholder = '進捗(%)';
+            progressIn.setAttribute('aria-label', '進捗率(%)');
+            progressIn.value = String(Math.max(0, Math.min(100, Number(t.progress) || 0)));
+            progressIn.style.maxWidth = '100px';
+
             let dateIn = null;
             if (listType === 'main') {
                 dateIn = document.createElement('input');
@@ -543,6 +576,7 @@
                 t.text = newText;
                 t.lesson = lessonIn.value.trim();
                 t.estMinutes = estIn.value === '' ? null : Number(estIn.value);
+                t.progress = Math.max(0, Math.min(100, Number(progressIn.value) || 0));
                 if (dateIn) t.date = dateIn.value || null;
                 await apiUpdate(t.id, t);
                 render();
@@ -556,7 +590,7 @@
             // Enterで保存
             li.addEventListener('keydown', e => { if (e.key === 'Enter') save.click(); });
 
-            li.append(textIn, lessonIn, estIn);
+            li.append(textIn, lessonIn, estIn, progressIn);
             if (dateIn) li.append(dateIn);
             li.append(save, cancel);
             textIn.focus();
@@ -625,7 +659,7 @@
             text = text.trim();
             if (!text) return;
             const est = (estMinutes === '' || estMinutes == null) ? null : Number(estMinutes);
-            const task = { text, done: false, createdAt: new Date().toISOString(), date: date || null, listType, lesson: lesson || '', estMinutes: est };
+            const task = { text, done: false, createdAt: new Date().toISOString(), date: date || null, listType, lesson: lesson || '', estMinutes: est, progress: 0 };
             try {
                 const saved = await apiAdd(task);
                 if (listType === 'main') todos.push(saved);

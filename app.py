@@ -175,7 +175,8 @@ def ensure_table(db_path):
                 Deadline   TEXT(50),
                 ListType   TEXT(10),
                 Lesson     TEXT(100),
-                EstMinutes INTEGER
+                EstMinutes INTEGER,
+                Progress   INTEGER
             )
         """)
         conn.commit()
@@ -199,6 +200,12 @@ def ensure_table(db_path):
                 print('Tasksテーブルに EstMinutes カラムを追加しました。')
             except Exception:
                 print('警告: EstMinutes カラムの追加に失敗しました。手動で追加してください。')
+        if 'Progress' not in cols:
+            try:
+                cursor.execute("ALTER TABLE Tasks ADD COLUMN Progress INTEGER")
+                conn.commit()
+            except Exception:
+                print('Progress column could not be added to Tasks.')
     cursor.close()
     conn.close()
 
@@ -214,6 +221,14 @@ def _to_est_minutes(value):
     return n if n >= 0 else None
 
 
+def _to_progress(value):
+    """Validate a task progress percentage in the range 0-100."""
+    try:
+        return max(0, min(100, int(value or 0)))
+    except (TypeError, ValueError):
+        return 0
+
+
 def row_to_dict(row):
     return {
         'id':        row[0],
@@ -223,7 +238,8 @@ def row_to_dict(row):
         'date':      row[4],
         'listType':  row[5],
         'lesson':    row[6] if len(row) > 6 else '',
-        'estMinutes': row[7] if len(row) > 7 else None
+        'estMinutes': row[7] if len(row) > 7 else None,
+        'progress': _to_progress(row[8]) if len(row) > 8 else 0
     }
 
 
@@ -352,7 +368,7 @@ def get_tasks():
     conn = get_conn()
     cursor = conn.cursor()
     cursor.execute(
-        'SELECT ID, TaskText, Done, CreatedAt, Deadline, ListType, Lesson, EstMinutes FROM Tasks'
+        'SELECT ID, TaskText, Done, CreatedAt, Deadline, ListType, Lesson, EstMinutes, Progress FROM Tasks'
     )
     tasks = [row_to_dict(r) for r in cursor.fetchall()]
     cursor.close()
@@ -364,11 +380,12 @@ def get_tasks():
 def add_task():
     data = request.get_json()
     est = _to_est_minutes(data.get('estMinutes'))
+    progress = _to_progress(data.get('progress'))
     conn = get_conn()
     cursor = conn.cursor()
     cursor.execute(
-        'INSERT INTO Tasks (TaskText, Done, CreatedAt, Deadline, ListType, Lesson, EstMinutes) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        (data['text'], False, data.get('createdAt'), data.get('date'), data['listType'], data.get('lesson'), est)
+        'INSERT INTO Tasks (TaskText, Done, CreatedAt, Deadline, ListType, Lesson, EstMinutes, Progress) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        (data['text'], False, data.get('createdAt'), data.get('date'), data['listType'], data.get('lesson'), est, progress)
     )
     conn.commit()
     cursor.execute('SELECT @@IDENTITY')
@@ -384,6 +401,7 @@ def add_task():
         'listType':   data['listType'],
         'lesson':     data.get('lesson') or '',
         'estMinutes': est,
+        'progress': progress,
     }), 201
 
 
@@ -391,11 +409,12 @@ def add_task():
 def update_task(task_id):
     data = request.get_json()
     est = _to_est_minutes(data.get('estMinutes'))
+    progress = _to_progress(data.get('progress'))
     conn = get_conn()
     cursor = conn.cursor()
     cursor.execute(
-        'UPDATE Tasks SET TaskText=?, Done=?, Deadline=?, Lesson=?, EstMinutes=? WHERE ID=?',
-        (data['text'], data['done'], data.get('date'), data.get('lesson'), est, task_id)
+        'UPDATE Tasks SET TaskText=?, Done=?, Deadline=?, Lesson=?, EstMinutes=?, Progress=? WHERE ID=?',
+        (data['text'], data['done'], data.get('date'), data.get('lesson'), est, progress, task_id)
     )
     conn.commit()
     cursor.close()
