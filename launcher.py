@@ -28,7 +28,7 @@ HERE = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.ab
 HOST = "127.0.0.1"
 PORT = 5000
 URL = f"http://{HOST}:{PORT}"
-MOVIE = os.path.join(RES_DIR, "KeepOut", "mini_animaiton.mov")
+MOVIE = os.path.join(RES_DIR, "assets", "mini_animaiton.mov")
 
 WAIT_TIMEOUT = 60.0    # アニメ再生後にサーバー起動を待つ最大秒数
 WIN_MAX_W = 480        # 小ウインドウの最大幅(px)
@@ -113,7 +113,7 @@ def _arrange_window(title, w, h):
         # 何もしないと OpenCV のウインドウクラス（実体は python.exe）の既定アイコンが
         # 表示され、タスクバーに Python のアイコンが出てしまう。
         try:
-            ico = os.path.join(RES_DIR, "KeepOut", "desktop.ico")
+            ico = os.path.join(RES_DIR, "assets", "desktop.ico")
             if os.path.exists(ico):
                 IMAGE_ICON = 1
                 LR_LOADFROMFILE = 0x00000010

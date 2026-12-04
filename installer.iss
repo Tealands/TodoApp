@@ -38,7 +38,7 @@ WizardStyle=modern
 ; （レジストリも 64bit ビューで読む）
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
-SetupIconFile=KeepOut\desktop.ico
+SetupIconFile=assets\desktop.ico
 PrivilegesRequired=admin
 
 [Languages]

@@ -11,7 +11,7 @@ app = Flask(__name__)
 # ── 実行環境のパス解決 ────────────────────────────────────
 # PyInstaller で .exe 化（フリーズ）された場合と、通常の python 実行の両方に対応する。
 #   FROZEN    : .exe として実行中か
-#   RES_DIR   : index.html / style.css / KeepOut など同梱リソースの場所
+#   RES_DIR   : index.html / style.css / assets など同梱リソースの場所
 #               （フリーズ時は展開先 _MEIPASS、通常時はこのファイルのフォルダ）
 #   DATA_DIR  : db_config.json など「書き込み・永続化したい」ファイルの場所
 #               （フリーズ時は exe の隣。一時展開先に書くと再起動で消えるため）
@@ -123,9 +123,9 @@ def create_desktop_shortcut():
         shortcut = shell.CreateShortCut(shortcut_path)
         # アイコンは _MEIPASS(一時展開先) ではなく、移動しても残る場所を優先する。
         icon_candidates = [
-            os.path.join(DATA_DIR, 'KeepOut', 'desktop.ico'),
-            os.path.join(os.path.dirname(os.path.abspath(__file__)), 'KeepOut', 'desktop.ico'),
-            os.path.join(RES_DIR, 'KeepOut', 'desktop.ico'),
+            os.path.join(DATA_DIR, 'assets', 'desktop.ico'),
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'desktop.ico'),
+            os.path.join(RES_DIR, 'assets', 'desktop.ico'),
         ]
         icon_path = next((p for p in icon_candidates if os.path.exists(p)), None)
         if icon_path:

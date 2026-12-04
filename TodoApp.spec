@@ -5,7 +5,7 @@
   出力 : dist/TodoApp/TodoApp.exe （onedir 形式）
 
 エントリは entry.py。同じ exe が引数なしでランチャー、--backend でサーバーになる。
-index.html / style.css / KeepOut(アイコン・動画) を同梱する。
+index.html / style.css / assets(アイコン・動画) を同梱する。
 """
 
 block_cipher = None
@@ -13,7 +13,7 @@ block_cipher = None
 datas = [
     ('index.html', '.'),
     ('style.css', '.'),
-    ('KeepOut', 'KeepOut'),
+    ('assets', 'assets'),
 ]
 
 hiddenimports = [
@@ -58,7 +58,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='KeepOut/desktop.ico',
+    icon='assets/desktop.ico',
 )
 
 coll = COLLECT(
