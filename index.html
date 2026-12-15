@@ -302,6 +302,8 @@
             <input id="asap-input" type="text" placeholder="ASAPでやることを入力" class="asap-input" />
             <input id="asap-lesson" type="text" placeholder="授業" style="max-width:160px;" />
             <input id="asap-est" type="number" min="0" placeholder="予想必要時間(分)" style="max-width:140px;" />
+            <input id="asap-credits" type="number" min="0" step="any" placeholder="単位数" aria-label="単位数" style="max-width:100px;" />
+            <input id="asap-percent" type="number" min="0" max="100" step="any" placeholder="評価割合(%)" aria-label="評価割合(%)" style="max-width:120px;" />
             <button id="add-asap-btn">追加</button>
         </div>
         <div id="bulk-controls-asap">
@@ -316,6 +318,8 @@
             <input id="todo-input" type="text" placeholder="やることを入力" />
             <input id="todo-lesson" type="text" placeholder="授業" style="max-width:160px;" />
             <input id="todo-est" type="number" min="0" placeholder="予想必要時間(分)" style="max-width:140px;" />
+            <input id="todo-credits" type="number" min="0" step="any" placeholder="単位数" aria-label="単位数" style="max-width:100px;" />
+            <input id="todo-percent" type="number" min="0" max="100" step="any" placeholder="評価割合(%)" aria-label="評価割合(%)" style="max-width:120px;" />
             <input id="todo-date" type="datetime-local" style="max-width:180px;" />
             <button id="add-btn">追加</button>
         </div>
@@ -323,6 +327,7 @@
             <input type="checkbox" id="select-all-main"> <label for="select-all-main">全選択</label>
             <button id="delete-selected-main" class="muted">✔ メインタスクを削除</button>
         </div>
+        <button id="sort-weight-btn" class="muted" type="button" aria-pressed="false">重み順に並べ替え</button>
         <ul id="list-main"></ul>
         <div id="total-main" class="small" style="margin-top:6px;font-weight:600;"></div>
 
@@ -343,16 +348,21 @@
         const API = '/api';
         let todos = [];
         let asapTodos = [];
+        let sortByWeight = false;
 
         const input        = document.getElementById('todo-input');
         const todoLesson   = document.getElementById('todo-lesson');
         const todoEst      = document.getElementById('todo-est');
+        const todoCredits  = document.getElementById('todo-credits');
+        const todoPercent  = document.getElementById('todo-percent');
         const dateInput    = document.getElementById('todo-date');
         const addBtn       = document.getElementById('add-btn');
         const listMainEl   = document.getElementById('list-main');
         const asapInput    = document.getElementById('asap-input');
         const asapLesson   = document.getElementById('asap-lesson');
         const asapEst      = document.getElementById('asap-est');
+        const asapCredits  = document.getElementById('asap-credits');
+        const asapPercent  = document.getElementById('asap-percent');
         const addAsapBtn   = document.getElementById('add-asap-btn');
         const listAsapEl   = document.getElementById('list-asap');
         const totalMainEl  = document.getElementById('total-main');
@@ -367,6 +377,7 @@
         const searchInput  = document.getElementById('task-search');
         const clearSearchBtn = document.getElementById('clear-search-btn');
         const searchResults = document.getElementById('search-results');
+        const sortWeightBtn = document.getElementById('sort-weight-btn');
 
         // ── 初回登録画面の要素 ──────────────────────────────
         const setupScreen   = document.getElementById('setup-screen');
@@ -395,7 +406,13 @@
                 headers: { 'Content-Type': 'application/json' },
                 ...opts,
             });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            if (!res.ok) {
+                if ((res.headers.get('content-type') || '').includes('application/json')) {
+                    const data = await res.json();
+                    throw new Error(data.error || `HTTP ${res.status}`);
+                }
+                throw new Error(`HTTP ${res.status}`);
+            }
             return res.json();
         }
 
@@ -433,6 +450,25 @@
             if (h && m) return `${h}時間${m}分`;
             if (h)      return `${h}時間`;
             return `${m}分`;
+        }
+
+        function readWeight(creditsIn, percentIn) {
+            if (!creditsIn.validity.valid || !percentIn.validity.valid) {
+                throw new Error('単位数は0以上、評価割合は0〜100で両方入力してください。');
+            }
+            if (creditsIn.value === '' && percentIn.value === '') {
+                return { credits: null, gradePercent: null, weight: null };
+            }
+            if (creditsIn.value === '' || percentIn.value === '') {
+                throw new Error('単位数は0以上、評価割合は0〜100で両方入力してください。');
+            }
+            const credits = Number(creditsIn.value);
+            const gradePercent = Number(percentIn.value);
+            const weight = credits * (gradePercent / 100);
+            if (!Number.isFinite(credits) || !Number.isFinite(gradePercent) || !Number.isFinite(weight)) {
+                throw new Error('単位数と評価割合に有効な数値を入力してください。');
+            }
+            return { credits, gradePercent, weight };
         }
 
         // ── 描画 ────────────────────────────────────────────
@@ -491,6 +527,13 @@
                 estLabel.className = 'date-label';
                 estLabel.textContent = `予想: ${formatEst(t.estMinutes)}`;
                 li.appendChild(estLabel);
+            }
+
+            if (t.weight != null) {
+                const weightLabel = document.createElement('span');
+                weightLabel.className = 'date-label';
+                weightLabel.textContent = `重み: ${Number(t.weight.toPrecision(12))} (${t.credits}単位 × ${t.gradePercent}%)`;
+                li.appendChild(weightLabel);
             }
 
             if (listType === 'main' && t.date) {
@@ -560,6 +603,25 @@
             progressIn.value = String(Math.max(0, Math.min(100, Number(t.progress) || 0)));
             progressIn.style.maxWidth = '100px';
 
+            const creditsIn = document.createElement('input');
+            creditsIn.type = 'number';
+            creditsIn.min = '0';
+            creditsIn.step = 'any';
+            creditsIn.placeholder = '単位数';
+            creditsIn.setAttribute('aria-label', '単位数');
+            creditsIn.value = t.credits == null ? '' : t.credits;
+            creditsIn.style.maxWidth = '100px';
+
+            const percentIn = document.createElement('input');
+            percentIn.type = 'number';
+            percentIn.min = '0';
+            percentIn.max = '100';
+            percentIn.step = 'any';
+            percentIn.placeholder = '評価割合(%)';
+            percentIn.setAttribute('aria-label', '評価割合(%)');
+            percentIn.value = t.gradePercent == null ? '' : t.gradePercent;
+            percentIn.style.maxWidth = '120px';
+
             let dateIn = null;
             if (listType === 'main') {
                 dateIn = document.createElement('input');
@@ -573,13 +635,21 @@
             save.addEventListener('click', async () => {
                 const newText = textIn.value.trim();
                 if (!newText) { alert('内容を入力してください。'); return; }
-                t.text = newText;
-                t.lesson = lessonIn.value.trim();
-                t.estMinutes = estIn.value === '' ? null : Number(estIn.value);
-                t.progress = Math.max(0, Math.min(100, Number(progressIn.value) || 0));
-                if (dateIn) t.date = dateIn.value || null;
-                await apiUpdate(t.id, t);
-                render();
+                try {
+                    const updated = {
+                        ...t, ...readWeight(creditsIn, percentIn),
+                        text: newText,
+                        lesson: lessonIn.value.trim(),
+                        estMinutes: estIn.value === '' ? null : Number(estIn.value),
+                        progress: Math.max(0, Math.min(100, Number(progressIn.value) || 0)),
+                        date: dateIn ? dateIn.value || null : t.date,
+                    };
+                    await apiUpdate(t.id, updated);
+                    Object.assign(t, updated);
+                    render();
+                } catch (e) {
+                    alert('保存に失敗しました: ' + e.message);
+                }
             });
 
             const cancel = document.createElement('button');
@@ -590,7 +660,7 @@
             // Enterで保存
             li.addEventListener('keydown', e => { if (e.key === 'Enter') save.click(); });
 
-            li.append(textIn, lessonIn, estIn, progressIn);
+            li.append(textIn, lessonIn, estIn, progressIn, creditsIn, percentIn);
             if (dateIn) li.append(dateIn);
             li.append(save, cancel);
             textIn.focus();
@@ -605,14 +675,27 @@
             }, 0);
         }
 
+        function compareCreated(a, b) {
+            return (a.createdAt || '').localeCompare(b.createdAt || '');
+        }
+
+        function compareDeadline(a, b) {
+            if (!a.date && !b.date) return compareCreated(a, b);
+            if (!a.date) return 1;
+            if (!b.date) return -1;
+            return a.date.localeCompare(b.date);
+        }
+
+        function compareWeight(a, b) {
+            if (a.weight == null && b.weight == null) return 0;
+            if (a.weight == null) return 1;
+            if (b.weight == null) return -1;
+            return b.weight - a.weight;
+        }
+
         function render() {
             listMainEl.innerHTML = '';
-            todos.sort((a, b) => {
-                if (!a.date && !b.date) return (a.createdAt || '').localeCompare(b.createdAt || '');
-                if (!a.date) return 1;
-                if (!b.date) return -1;
-                return a.date.localeCompare(b.date);
-            });
+            todos.sort((a, b) => (sortByWeight ? compareWeight(a, b) : 0) || compareDeadline(a, b));
             const query = searchInput.value.trim().toLocaleLowerCase();
             const matchesSearch = t => !query ||
                 (t.text || '').toLocaleLowerCase().includes(query) ||
@@ -627,7 +710,7 @@
             }
 
             listAsapEl.innerHTML = '';
-            asapTodos.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+            asapTodos.sort((a, b) => (sortByWeight ? compareWeight(a, b) : 0) || compareCreated(a, b));
             const visibleAsapTodos = asapTodos.filter(matchesSearch);
             visibleAsapTodos.forEach(t => listAsapEl.appendChild(createTaskElement(t, 'asap')));
             if (query && visibleAsapTodos.length === 0) {
@@ -648,6 +731,12 @@
         }
 
         searchInput.addEventListener('input', render);
+        sortWeightBtn.addEventListener('click', () => {
+            sortByWeight = !sortByWeight;
+            sortWeightBtn.textContent = sortByWeight ? '期限順に戻す' : '重み順に並べ替え';
+            sortWeightBtn.setAttribute('aria-pressed', String(sortByWeight));
+            render();
+        });
         clearSearchBtn.addEventListener('click', () => {
             searchInput.value = '';
             render();
@@ -655,29 +744,35 @@
         });
 
         // ── タスク追加 ──────────────────────────────────────
-        async function addTodo(text, date, listType, lesson, estMinutes) {
+        async function addTodo(text, date, listType, lesson, estMinutes, creditsIn, percentIn) {
             text = text.trim();
-            if (!text) return;
+            if (!text) return false;
             const est = (estMinutes === '' || estMinutes == null) ? null : Number(estMinutes);
-            const task = { text, done: false, createdAt: new Date().toISOString(), date: date || null, listType, lesson: lesson || '', estMinutes: est, progress: 0 };
             try {
+                const task = { text, done: false, createdAt: new Date().toISOString(), date: date || null, listType, lesson: lesson || '', estMinutes: est, progress: 0, ...readWeight(creditsIn, percentIn) };
                 const saved = await apiAdd(task);
                 if (listType === 'main') todos.push(saved);
                 else                     asapTodos.push(saved);
                 render();
+                return true;
             } catch (e) {
                 alert('保存に失敗しました: ' + e.message);
+                return false;
             }
         }
 
-        addBtn.addEventListener('click', () => {
-            addTodo(input.value, dateInput.value, 'main', todoLesson.value, todoEst.value);
-            input.value = ''; dateInput.value = ''; todoLesson.value = ''; todoEst.value = '';
+        addBtn.addEventListener('click', async () => {
+            if (await addTodo(input.value, dateInput.value, 'main', todoLesson.value, todoEst.value, todoCredits, todoPercent)) {
+                input.value = ''; dateInput.value = ''; todoLesson.value = ''; todoEst.value = '';
+                todoCredits.value = ''; todoPercent.value = '';
+            }
         });
 
-        addAsapBtn.addEventListener('click', () => {
-            addTodo(asapInput.value, null, 'asap', asapLesson.value, asapEst.value);
-            asapInput.value = ''; asapLesson.value = ''; asapEst.value = '';
+        addAsapBtn.addEventListener('click', async () => {
+            if (await addTodo(asapInput.value, null, 'asap', asapLesson.value, asapEst.value, asapCredits, asapPercent)) {
+                asapInput.value = ''; asapLesson.value = ''; asapEst.value = '';
+                asapCredits.value = ''; asapPercent.value = '';
+            }
         });
 
         // Enterキーで追加

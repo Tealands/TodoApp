@@ -3,7 +3,7 @@
 非フリーズ実行（launch_todo.pyw 経由）とフリーズ実行（entry.py / TodoApp.exe）の
 両方から使われる起動ロジック。
 
-1. バックエンドがまだ起動していなければ、コンソール無しで起動する。
+1. バックエンドがまだ起動していなければ、専用コンソールで起動する。
    - 通常実行 : python で app.py を起動
    - フリーズ : 自分自身(TodoApp.exe)を --backend 付きで再起動
 2. 起動を待つ間、mini_animaiton.mov を小さなウインドウでループ再生する。
@@ -16,7 +16,6 @@ import time
 import socket
 import subprocess
 import webbrowser
-import threading
 
 # ── 実行環境のパス解決（app.py と同じ考え方）────────────────
 FROZEN = getattr(sys, 'frozen', False)
@@ -43,23 +42,20 @@ def is_up():
 
 
 def start_backend():
-    """コンソールウインドウを出さずにバックエンドを起動する。"""
-    CREATE_NO_WINDOW = 0x08000000
+    """バックエンドを専用のコンソールウインドウで起動する。"""
     if FROZEN:
         # .exe 化されている場合、sys.executable は TodoApp.exe 自身。
         # --backend 付きで再起動し、entry.py 側でサーバーモードに分岐させる。
         args = [sys.executable, "--backend"]
     else:
-        # Prefer Go launcher if available, fall back to Python
-        launcher_go = os.path.join(HERE, "launcher.exe")
-        if os.path.exists(launcher_go):
-            args = [launcher_go]
-        else:
-            args = [sys.executable, os.path.join(HERE, "app.py")]
+        python = sys.executable
+        if os.path.basename(python).lower() == "pythonw.exe":
+            python = os.path.join(os.path.dirname(python), "python.exe")
+        args = [python, os.path.join(HERE, "app.py")]
     subprocess.Popen(
         args,
         cwd=HERE,
-        creationflags=CREATE_NO_WINDOW,
+        creationflags=subprocess.CREATE_NEW_CONSOLE,
     )
 
 
@@ -259,7 +255,7 @@ def _arrange_window(title, w, h):
         pass
 
 
-def play_until_ready(start_backend_during_play=True):
+def play_until_ready():
     """動画を1回通し再生しながらサーバー起動を待つ。動画が使えなければ単純待機。"""
     try:
         import cv2
@@ -270,9 +266,6 @@ def play_until_ready(start_backend_during_play=True):
 
     if cv2 is None or not os.path.exists(MOVIE):
         # フォールバック: 動画なしで待つだけ
-        if start_backend_during_play:
-            # バックエンドを再生中に起動する（非同期）
-            threading.Thread(target=start_backend, daemon=True).start()
         while time.monotonic() < deadline and not is_up():
             time.sleep(0.3)
         return
@@ -303,9 +296,6 @@ def play_until_ready(start_backend_during_play=True):
             cv2.imshow(WIN_TITLE, first)
         cv2.waitKey(1)
         _arrange_window(WIN_TITLE, win_w, win_h)
-        # アニメ表示が始まったらバックエンドを並列で起動
-        if start_backend_during_play:
-            threading.Thread(target=start_backend, daemon=True).start()
         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
 
         # 1) アニメーションを最後まで一度通して再生する。
@@ -340,8 +330,17 @@ def main():
         # すでに起動済みならアニメーション不要、すぐ開く
         webbrowser.open(URL)
         return
-    # アニメを表示しながら並列でバックエンドを起動する
-    play_until_ready(start_backend_during_play=True)
+    try:
+        start_backend()
+    except OSError as e:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, f'バックエンドを起動できません: {e}', 'TodoApp', 0x10)
+        return
+    play_until_ready()
+    if not is_up():
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, 'バックエンドが起動しませんでした。', 'TodoApp', 0x10)
+        return
     webbrowser.open(URL)
 
 

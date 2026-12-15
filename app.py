@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import math
 import time
 import threading
 import pyodbc
@@ -176,7 +177,10 @@ def ensure_table(db_path):
                 ListType   TEXT(10),
                 Lesson     TEXT(100),
                 EstMinutes INTEGER,
-                Progress   INTEGER
+                Progress   INTEGER,
+                Credits    DOUBLE,
+                GradePercent DOUBLE,
+                TaskWeight DOUBLE
             )
         """)
         conn.commit()
@@ -206,6 +210,15 @@ def ensure_table(db_path):
                 conn.commit()
             except Exception:
                 print('Progress column could not be added to Tasks.')
+        for column in ('Credits', 'GradePercent', 'TaskWeight'):
+            if column not in cols:
+                try:
+                    cursor.execute(f"ALTER TABLE Tasks ADD COLUMN {column} DOUBLE")
+                    conn.commit()
+                except pyodbc.Error as e:
+                    cursor.close()
+                    conn.close()
+                    raise RuntimeError(f'Tasksテーブルの {column} カラムの追加に失敗しました: {e}') from e
     cursor.close()
     conn.close()
 
@@ -229,6 +242,25 @@ def _to_progress(value):
         return 0
 
 
+def _weight_values(data):
+    credits = data.get('credits')
+    percent = data.get('gradePercent')
+    if credits in (None, '') and percent in (None, ''):
+        return None, None, None
+    try:
+        if isinstance(credits, bool) or isinstance(percent, bool):
+            raise ValueError
+        credits, percent = float(credits), float(percent)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError('単位数と評価割合を両方入力してください。')
+    if not math.isfinite(credits) or credits < 0 or not math.isfinite(percent) or not 0 <= percent <= 100:
+        raise ValueError('単位数は0以上、評価割合は0〜100で入力してください。')
+    weight = credits * (percent / 100)
+    if not math.isfinite(weight):
+        raise ValueError('重みが大きすぎます。')
+    return credits, percent, weight
+
+
 def row_to_dict(row):
     return {
         'id':        row[0],
@@ -239,7 +271,10 @@ def row_to_dict(row):
         'listType':  row[5],
         'lesson':    row[6] if len(row) > 6 else '',
         'estMinutes': row[7] if len(row) > 7 else None,
-        'progress': _to_progress(row[8]) if len(row) > 8 else 0
+        'progress': _to_progress(row[8]) if len(row) > 8 else 0,
+        'credits': row[9],
+        'gradePercent': row[10],
+        'weight': row[11],
     }
 
 
@@ -368,7 +403,7 @@ def get_tasks():
     conn = get_conn()
     cursor = conn.cursor()
     cursor.execute(
-        'SELECT ID, TaskText, Done, CreatedAt, Deadline, ListType, Lesson, EstMinutes, Progress FROM Tasks'
+        'SELECT ID, TaskText, Done, CreatedAt, Deadline, ListType, Lesson, EstMinutes, Progress, Credits, GradePercent, TaskWeight FROM Tasks'
     )
     tasks = [row_to_dict(r) for r in cursor.fetchall()]
     cursor.close()
@@ -381,11 +416,15 @@ def add_task():
     data = request.get_json()
     est = _to_est_minutes(data.get('estMinutes'))
     progress = _to_progress(data.get('progress'))
+    try:
+        credits, percent, weight = _weight_values(data)
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     conn = get_conn()
     cursor = conn.cursor()
     cursor.execute(
-        'INSERT INTO Tasks (TaskText, Done, CreatedAt, Deadline, ListType, Lesson, EstMinutes, Progress) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        (data['text'], False, data.get('createdAt'), data.get('date'), data['listType'], data.get('lesson'), est, progress)
+        'INSERT INTO Tasks (TaskText, Done, CreatedAt, Deadline, ListType, Lesson, EstMinutes, Progress, Credits, GradePercent, TaskWeight) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        (data['text'], False, data.get('createdAt'), data.get('date'), data['listType'], data.get('lesson'), est, progress, credits, percent, weight)
     )
     conn.commit()
     cursor.execute('SELECT @@IDENTITY')
@@ -402,6 +441,9 @@ def add_task():
         'lesson':     data.get('lesson') or '',
         'estMinutes': est,
         'progress': progress,
+        'credits': credits,
+        'gradePercent': percent,
+        'weight': weight,
     }), 201
 
 
@@ -410,12 +452,26 @@ def update_task(task_id):
     data = request.get_json()
     est = _to_est_minutes(data.get('estMinutes'))
     progress = _to_progress(data.get('progress'))
+    has_weight = 'credits' in data or 'gradePercent' in data
+    if has_weight:
+        if 'credits' not in data or 'gradePercent' not in data:
+            return jsonify({'error': '単位数と評価割合を両方指定してください。'}), 400
+        try:
+            credits, percent, weight = _weight_values(data)
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 400
     conn = get_conn()
     cursor = conn.cursor()
-    cursor.execute(
-        'UPDATE Tasks SET TaskText=?, Done=?, Deadline=?, Lesson=?, EstMinutes=?, Progress=? WHERE ID=?',
-        (data['text'], data['done'], data.get('date'), data.get('lesson'), est, progress, task_id)
-    )
+    if has_weight:
+        cursor.execute(
+            'UPDATE Tasks SET TaskText=?, Done=?, Deadline=?, Lesson=?, EstMinutes=?, Progress=?, Credits=?, GradePercent=?, TaskWeight=? WHERE ID=?',
+            (data['text'], data['done'], data.get('date'), data.get('lesson'), est, progress, credits, percent, weight, task_id)
+        )
+    else:
+        cursor.execute(
+            'UPDATE Tasks SET TaskText=?, Done=?, Deadline=?, Lesson=?, EstMinutes=?, Progress=? WHERE ID=?',
+            (data['text'], data['done'], data.get('date'), data.get('lesson'), est, progress, task_id)
+        )
     conn.commit()
     cursor.close()
     conn.close()
