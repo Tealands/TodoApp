@@ -16,3 +16,5 @@ launch_todo_debug.log
 
 ! AI
 .claude
+.copilot
+*.acdb
